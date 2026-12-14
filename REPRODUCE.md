@@ -39,7 +39,7 @@ done; done
 ```
 
 Check the stored settings with `retrain_like.py ... --dry-run`. Fine-tuning with the property loss (seed 42):
-`python train.py --run-name abl_property_finetune_w1_seed42 --seed 42 --init-from experiments/pcla_vgae_seed42/best.pt --prop-weight 1` (and `--prop-weight 3`).
+`python train.py --run-name abl_property_finetune_w1_seed42 --seed 42 --init-from experiments/pcla_vgae_seed42/best.pt --prop-weight 1 --epochs 15` (and `--prop-weight 3`). The fine-tuning runs of the paper ran for 15 epochs on top of the 50-epoch model.
 
 ## 2. Predictions and evaluation per run
 
