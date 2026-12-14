@@ -1,0 +1,21 @@
+# results, checkpoints and data (published on Zenodo instead)
+experiments/
+experiments_archive/
+paper2/
+*.pt
+*.npz
+*.pkl
+*.zip
+kaggle_pkg/
+# fabrication and simulation files
+*.stl
+*.goo
+*.ctp
+*.wbpj
+*_files/
+# Python and notebooks
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+unitcell_*/
+*_figures/

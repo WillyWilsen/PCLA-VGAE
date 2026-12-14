@@ -1,0 +1,489 @@
+<title>PCLA-VGAE Reconstruction Viewer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: CAD-style workbench. Control strip on top, three synced viewports, data sheet below. */
+:root {
+  --bg: #f3f5f7;
+  --surface: #ffffff;
+  --fg: #16202b;
+  --muted: #5d6b79;
+  --line: #d6dde4;
+  --canvas: #eaeff3;
+  --strut: #1f4e79;
+  --fp: #d9730d;
+  --fn: #9aa4ae;
+  --cellbox: #8a98a6;
+  --chip: #e6ecf1;
+  --chip-on: #1f4e79;
+  --chip-on-fg: #ffffff;
+  --n-corner: #c0392b;
+  --n-edge: #23955a;
+  --n-face: #8e44ad;
+  --n-inner: #2c3e50;
+  --good: #23955a;
+  --warn: #c27c0e;
+  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1419; --surface: #151d24; --fg: #e2e8ee; --muted: #8e9ba8; --line: #26313b;
+    --canvas: #111920; --strut: #6fa6d8; --fp: #f0923d; --fn: #66717c; --cellbox: #56636f;
+    --chip: #1d2731; --chip-on: #6fa6d8; --chip-on-fg: #0e1419;
+    --n-corner: #e0675a; --n-edge: #4cc287; --n-face: #b682d0; --n-inner: #b5c3d1;
+    --good: #4cc287; --warn: #e3a541;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1419; --surface: #151d24; --fg: #e2e8ee; --muted: #8e9ba8; --line: #26313b;
+  --canvas: #111920; --strut: #6fa6d8; --fp: #f0923d; --fn: #66717c; --cellbox: #56636f;
+  --chip: #1d2731; --chip-on: #6fa6d8; --chip-on-fg: #0e1419;
+  --n-corner: #e0675a; --n-edge: #4cc287; --n-face: #b682d0; --n-inner: #b5c3d1;
+  --good: #4cc287; --warn: #e3a541;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-sans);
+  font-size: 14px; line-height: 1.5;
+}
+.wrap {
+  max-width: 1440px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 32px;
+  display: grid; gap: 16px;
+}
+header { display: grid; gap: 4px; }
+header .eyebrow {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--muted);
+}
+h1 { margin: 0; font-size: 22px; font-weight: 600; text-wrap: balance; }
+header p { margin: 0; color: var(--muted); max-width: 75ch; }
+
+.controls {
+  display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  padding: 12px 14px;
+}
+.group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.group-label {
+  font-family: var(--font-mono); font-size: 11px; text-transform: uppercase;
+  letter-spacing: .07em; color: var(--muted); margin-right: 4px;
+}
+button.chip {
+  font: inherit; font-size: 13px; border: 1px solid transparent; cursor: pointer;
+  background: var(--chip); color: var(--fg); border-radius: 6px; padding: 5px 10px;
+  display: inline-flex; gap: 6px; align-items: baseline;
+}
+button.chip .f1 { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+button.chip[aria-pressed="true"] { background: var(--chip-on); color: var(--chip-on-fg); }
+button.chip[aria-pressed="true"] .f1 { color: inherit; opacity: .85; }
+button.chip:focus-visible, label.toggle input:focus-visible + span { outline: 2px solid var(--strut); outline-offset: 2px; }
+label.toggle { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; font-size: 13px; }
+label.toggle input { accent-color: var(--strut); width: 16px; height: 16px; margin: 0; }
+.spacer { flex: 1 1 auto; }
+
+.views {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 900px) { .views { grid-template-columns: minmax(0, 1fr); } }
+.view {
+  position: relative; background: var(--canvas); border: 1px solid var(--line);
+  border-radius: 8px; overflow: hidden; aspect-ratio: 1 / 1; max-width: 100%;
+  touch-action: none;
+}
+.view canvas { display: block; width: 100%; height: 100%; }
+.view .label {
+  position: absolute; left: 10px; top: 8px; pointer-events: none;
+  font-size: 13px; font-weight: 600;
+}
+.view .sub {
+  position: absolute; left: 10px; top: 28px; pointer-events: none;
+  font-family: var(--font-mono); font-size: 11px; color: var(--muted);
+}
+.legend {
+  position: absolute; left: 10px; bottom: 8px; display: flex; flex-wrap: wrap;
+  gap: 4px 12px; pointer-events: none; font-size: 11.5px;
+}
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.sw { width: 14px; height: 8px; border-radius: 2px; display: inline-block; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.hint { color: var(--muted); font-size: 12px; margin: -6px 0 0; }
+
+.sheet {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+.card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  padding: 12px 14px; min-width: 0;
+}
+.card h2 {
+  margin: 0 0 8px; font-size: 11px; font-family: var(--font-mono); font-weight: 500;
+  text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+}
+dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 14px; }
+dt { color: var(--muted); font-size: 13px; }
+dd { margin: 0; font-family: var(--font-mono); font-size: 12.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pill {
+  display: inline-block; font-family: var(--font-mono); font-size: 12px; padding: 1px 7px;
+  border-radius: 999px; border: 1px solid currentColor;
+}
+.note { color: var(--muted); font-size: 12px; margin: 0; max-width: 110ch; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">MetaModulus · <span id="split"></span> set · <span id="decoder"></span></div>
+    <h1>Unit cell topology reconstruction</h1>
+    <p>PCLA-VGAE (<span id="modelname"></span>, epoch <span id="epoch"></span>) on <span id="count"></span> samples. Reconstruction sees the true graph; generation uses only node positions and target properties. All three views rotate together.</p>
+  </header>
+
+  <div class="controls" role="toolbar" aria-label="View settings">
+    <div class="group" id="samples" aria-label="Sample"><span class="group-label">Sample</span></div>
+    <div class="group" id="preds" aria-label="Prediction"><span class="group-label">Prediction</span></div>
+    <div class="group" aria-label="Mode">
+      <span class="group-label">View</span>
+      <button class="chip" id="mode-graph" aria-pressed="false">Graph</button>
+      <button class="chip" id="mode-voxel" aria-pressed="true">Voxel</button>
+    </div>
+    <div class="group">
+      <label class="toggle"><input type="checkbox" id="tile"><span>2×2×2 lattice</span></label>
+      <label class="toggle"><input type="checkbox" id="spin"><span>Auto-rotate</span></label>
+      <label class="toggle"><input type="checkbox" id="box" checked><span>Cell box</span></label>
+    </div>
+    <div class="spacer"></div>
+    <button class="chip" id="reset">Reset view</button>
+  </div>
+  <p class="hint">Drag to rotate · scroll or pinch to zoom · right-drag to pan</p>
+
+  <div class="views">
+    <div class="view" id="v0"><div class="label">Ground truth</div><div class="sub" id="s0"></div>
+      <div class="legend" id="lg0"></div></div>
+    <div class="view" id="v1"><div class="label" id="l1">Reconstruction</div><div class="sub" id="s1"></div>
+      <div class="legend" id="lg1"></div></div>
+    <div class="view" id="v2"><div class="label">Error map</div><div class="sub" id="s2"></div>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--strut)"></i>correct (TP)</span>
+        <span><i class="sw" style="background:var(--fp)"></i>extra (FP)</span>
+        <span><i class="sw" style="background:var(--fn);opacity:.6"></i>missing (FN)</span>
+      </div></div>
+  </div>
+
+  <div class="sheet">
+    <div class="card"><h2 id="mhead">Reconstruction</h2><dl id="metrics"></dl></div>
+    <div class="card"><h2>Ground-truth properties · dataset labels, model input</h2><dl id="props"></dl></div>
+    <div class="card"><h2>Lattice</h2><dl id="geom"></dl></div>
+  </div>
+  <p class="note">Property labels: Euler–Bernoulli beam homogenization at ρ = 0.01, Es = 1 MPa, νs = 0.3 (Lumpe &amp; Stankovic, 2021). Voxel strut thickness (<span id="rfrac"></span> × cell size) is for display only. Node types inferred from position on the cell boundary.</p>
+</div>
+
+<script id="data" type="application/json">__DATA__</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function () {
+  const DATA = JSON.parse(document.getElementById('data').textContent);
+  const $ = (id) => document.getElementById(id);
+  $('split').textContent = DATA.split || 'test';
+  $('modelname').textContent = DATA.model;
+  $('epoch').textContent = DATA.epoch;
+  $('count').textContent = DATA.samples.length;
+  $('rfrac').textContent = String(DATA.strut_radius ?? 0.035);
+
+  const NT_NAMES = ['corner', 'edge', 'face', 'inner'];
+  const NT_VARS = ['--n-corner', '--n-edge', '--n-face', '--n-inner'];
+  const MODES = DATA.modes || Object.keys(DATA.samples[0].preds);
+  const MODE_LABEL = { reconstruction: 'Reconstruction', generation: 'Generation' };
+  const state = { idx: 0, pred: MODES[0], mode: 'voxel', tile: false, spin: false, box: true };
+  const P = (s) => s.preds[state.pred];
+  function decoderText() {
+    const info = (DATA.mode_info || {})[state.pred] || {};
+    const d = info.decoder || 'threshold';
+    return d.startsWith('threshold') ? `${d} ${Number(info.threshold).toFixed(3)}` : d;
+  }
+
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function col(name) { return new THREE.Color(css(name) || '#888'); }
+
+  // ---------- three.js setup: one shared camera, three scenes ----------
+  const views = [0, 1, 2].map((i) => {
+    const el = $('v' + i);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    el.prepend(renderer.domElement);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.75));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.75);
+    sun.position.set(2, 3, 4);
+    scene.add(sun);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.25);
+    fill.position.set(-3, -1, -2);
+    scene.add(fill);
+    const content = new THREE.Group();
+    scene.add(content);
+    return { el, renderer, scene, content };
+  });
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.001, 100);
+  camera.up.set(0, 0, 1);
+  const controls = views.map((v) => {
+    const c = new THREE.OrbitControls(camera, v.renderer.domElement);
+    c.enableDamping = false;
+    c.addEventListener('change', () => { controls.forEach((o) => { if (o !== c) o.target.copy(c.target); }); renderAll(); });
+    return c;
+  });
+
+  function resize() {
+    views.forEach((v) => {
+      const r = v.el.getBoundingClientRect();
+      v.renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false);
+    });
+    renderAll();
+  }
+  function renderAll() {
+    views.forEach((v) => {
+      const r = v.el.getBoundingClientRect();
+      camera.aspect = r.width / Math.max(1, r.height);
+      camera.updateProjectionMatrix();
+      v.renderer.render(v.scene, camera);
+    });
+  }
+
+  // ---------- geometry helpers ----------
+  function shifts(L) {
+    if (!state.tile) return [[0, 0, 0]];
+    const out = [];
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++)
+      out.push([0, 1, 2].map((d) => i * L[0][d] + j * L[1][d] + k * L[2][d]));
+    return out;
+  }
+  function decode(b64, n) {
+    const bin = atob(b64); const out = new Uint8Array(n);
+    for (let i = 0; i < n; i++) out[i] = (bin.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1;
+    return out;
+  }
+  function material(color, opacity) {
+    const m = new THREE.MeshLambertMaterial({ color });
+    if (opacity < 1) { m.transparent = true; m.opacity = opacity; m.depthWrite = false; }
+    return m;
+  }
+  const dummy = new THREE.Object3D();
+
+  function voxelMesh(s, b64, color, opacity) {
+    const vx = s.voxel; const [nx, ny, nz] = vx.shape;
+    const bits = decode(b64, nx * ny * nz);
+    const pts = [];
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++)
+      if (bits[(i * ny + j) * nz + k]) pts.push([vx.origin[0] + i * vx.step[0], vx.origin[1] + j * vx.step[1], vx.origin[2] + k * vx.step[2]]);
+    const sh = shifts(s.lattice);
+    const geo = new THREE.BoxGeometry(vx.step[0], vx.step[1], vx.step[2]);
+    const mesh = new THREE.InstancedMesh(geo, material(color, opacity), Math.max(1, pts.length * sh.length));
+    let n = 0;
+    sh.forEach((o) => pts.forEach((p) => {
+      dummy.position.set(p[0] + o[0], p[1] + o[1], p[2] + o[2]); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix(); mesh.setMatrixAt(n++, dummy.matrix);
+    }));
+    mesh.count = n; return mesh;
+  }
+
+  function strutMesh(s, edges, color, opacity, radius) {
+    const sh = shifts(s.lattice);
+    const geo = new THREE.CylinderGeometry(radius, radius, 1, 10, 1);
+    const mesh = new THREE.InstancedMesh(geo, material(color, opacity), Math.max(1, edges.length * sh.length));
+    const up = new THREE.Vector3(0, 1, 0); let n = 0;
+    sh.forEach((o) => edges.forEach(([a, b]) => {
+      const pa = new THREE.Vector3(...s.coords[a]).add(new THREE.Vector3(...o));
+      const pb = new THREE.Vector3(...s.coords[b]).add(new THREE.Vector3(...o));
+      const dir = pb.clone().sub(pa); const len = dir.length();
+      dummy.position.copy(pa).add(pb).multiplyScalar(0.5);
+      dummy.quaternion.setFromUnitVectors(up, dir.normalize());
+      dummy.scale.set(1, len, 1); dummy.updateMatrix(); mesh.setMatrixAt(n++, dummy.matrix);
+    }));
+    mesh.count = n; return mesh;
+  }
+
+  function nodeMeshes(s, radius) {
+    const sh = shifts(s.lattice); const out = [];
+    [0, 1, 2, 3].forEach((t) => {
+      const ids = s.ntype.map((v, i) => (v === t ? i : -1)).filter((i) => i >= 0);
+      if (!ids.length) return;
+      const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(radius, 14, 10), material(col(NT_VARS[t]), 1), ids.length * sh.length);
+      let n = 0;
+      sh.forEach((o) => ids.forEach((i) => {
+        const p = s.coords[i]; dummy.position.set(p[0] + o[0], p[1] + o[1], p[2] + o[2]);
+        dummy.quaternion.identity(); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); mesh.setMatrixAt(n++, dummy.matrix);
+      }));
+      out.push(mesh);
+    });
+    return out;
+  }
+
+  function cellBox(s) {
+    const L = s.lattice; const pts = [];
+    const corner = (i, j, k, o) => [0, 1, 2].map((d) => o[d] + i * L[0][d] + j * L[1][d] + k * L[2][d]);
+    shifts(L).forEach((o) => {
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) {
+        const p = corner(i, j, k, o);
+        if (!i) pts.push(...p, ...corner(1, j, k, o));
+        if (!j) pts.push(...p, ...corner(i, 1, k, o));
+        if (!k) pts.push(...p, ...corner(i, j, 1, o));
+      }
+    });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: col('--cellbox'), transparent: true, opacity: 0.8 }));
+  }
+
+  function cellSpan(s) {
+    const L = s.lattice; return Math.max(...[0, 1, 2].map((d) => Math.abs(L[0][d]) + Math.abs(L[1][d]) + Math.abs(L[2][d])));
+  }
+
+  // ---------- build scenes ----------
+  function build(resetCam) {
+    const s = DATA.samples[state.idx];
+    views.forEach((v) => { v.content.children.slice().forEach((c) => { v.content.remove(c); c.geometry && c.geometry.dispose(); }); });
+    const strut = col('--strut'), fp = col('--fp'), fn = col('--fn');
+    const span = cellSpan(s);
+    const pr = P(s);
+    if (state.mode === 'voxel') {
+      views[0].content.add(voxelMesh(s, s.voxel.gt, strut, 1));
+      views[1].content.add(voxelMesh(s, pr.vox.pred, strut, 1));
+      views[2].content.add(voxelMesh(s, pr.vox.tp, strut, 1), voxelMesh(s, pr.vox.fp, fp, 1), voxelMesh(s, pr.vox.fn, fn, 0.28));
+    } else {
+      const r = span * 0.006, nr = span * 0.014;
+      views[0].content.add(strutMesh(s, pr.tp.concat(pr.fn), strut, 1, r), ...nodeMeshes(s, nr));
+      views[1].content.add(strutMesh(s, pr.tp.concat(pr.fp), strut, 1, r), ...nodeMeshes(s, nr));
+      views[2].content.add(strutMesh(s, pr.tp, strut, 1, r), strutMesh(s, pr.fp, fp, 1, r * 1.3),
+                           strutMesh(s, pr.fn, fn, 0.45, r), ...nodeMeshes(s, nr * 0.8));
+    }
+    if (state.box) views.forEach((v) => v.content.add(cellBox(s)));
+    views.forEach((v) => { v.scene.background = col('--canvas'); });
+
+    const m = pr.metrics;
+    $('l1').textContent = MODE_LABEL[state.pred] || state.pred;
+    $('mhead').textContent = MODE_LABEL[state.pred] || state.pred;
+    $('decoder').textContent = decoderText();
+    $('s0').textContent = `${m.edges_true} struts · ${s.n} nodes`;
+    $('s1').textContent = `${m.edges_pred} struts · F1 ${m.f1.toFixed(3)}`;
+    $('s2').textContent = `TP ${m.tp} · FP ${m.fp} · FN ${m.fn}`;
+    const nodeLegend = state.mode === 'graph'
+      ? [0, 1, 2, 3].filter((t) => s.ntype.includes(t)).map((t) => `<span><i class="dot" style="background:var(${NT_VARS[t]})"></i>${NT_NAMES[t]}</span>`).join('')
+      : '';
+    $('lg0').innerHTML = nodeLegend; $('lg1').innerHTML = nodeLegend;
+
+    if (resetCam) resetCamera(s);
+    renderAll();
+    fillSheet(s);
+  }
+
+  function resetCamera(s) {
+    const box = new THREE.Box3();
+    views[0].content.children.forEach((c) => { c.computeBoundingBox && c.computeBoundingBox(); });
+    const L = s.lattice; const n = state.tile ? 2 : 1;
+    for (let i = 0; i <= n; i += n) for (let j = 0; j <= n; j += n) for (let k = 0; k <= n; k += n)
+      box.expandByPoint(new THREE.Vector3(...[0, 1, 2].map((d) => i * L[0][d] + j * L[1][d] + k * L[2][d])));
+    s.coords.forEach((p) => box.expandByPoint(new THREE.Vector3(...p)));
+    const c = box.getCenter(new THREE.Vector3()); const size = box.getSize(new THREE.Vector3()).length();
+    const dir = new THREE.Vector3(1.0, -1.35, 0.85).normalize();
+    camera.position.copy(c).addScaledVector(dir, size * 1.75);
+    camera.near = size * 0.01; camera.far = size * 20; camera.updateProjectionMatrix();
+    controls.forEach((o) => { o.target.copy(c); o.update(); });
+  }
+
+  // ---------- data sheet ----------
+  const fmt = (x) => (Math.abs(x) >= 0.01 || x === 0 ? Number(x).toFixed(3) : Number(x).toExponential(2));
+  const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+  function fillSheet(s) {
+    const pr = P(s), m = pr.metrics, p = s.props, vx = s.voxel;
+    const tone = m.f1 >= 0.9 ? 'var(--good)' : m.f1 >= 0.75 ? 'var(--strut)' : 'var(--warn)';
+    $('metrics').innerHTML =
+      row('F1', `<span class="pill" style="color:${tone}">${m.f1.toFixed(3)}</span>`) +
+      row('Precision / Recall', `${m.precision.toFixed(3)} / ${m.recall.toFixed(3)}`) +
+      row('Struts true / pred', `${m.edges_true} / ${m.edges_pred}`) +
+      row('TP / FP / FN', `${m.tp} / ${m.fp} / ${m.fn}`) +
+      row('Isolated nodes', `${m.isolated_pred_nodes}`) +
+      row('Strut length pred / GT', pr.len_ratio != null ? `${pr.len_ratio.toFixed(3)} (≈ density ratio)` : '–') +
+      row('Decoder', decoderText());
+    $('props').innerHTML =
+      row('E/Es (x, y, z)', p.young.map(fmt).join(', ')) +
+      row('G/Es', p.shear.map(fmt).join(', ')) +
+      row("Poisson's ratio ν", p.poisson.slice(0, 3).map(fmt).join(', ') + '<br>' + p.poisson.slice(3).map(fmt).join(', '));
+    $('geom').innerHTML =
+      row('Structure', s.name) +
+      row('a, b, c', p.lengths.map((x) => x.toFixed(3)).join(', ')) +
+      row('α, β, γ (°)', p.angles.map((x) => x.toFixed(0)).join(', ')) +
+      row('Nodes', s.n) +
+      row('Voxel grid', vx.shape.join(' × '));
+  }
+
+  // ---------- controls ----------
+  const sampleBox = $('samples');
+  DATA.samples.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.id = 'sample-' + s.id;
+    b.dataset.i = i;
+    b.setAttribute('aria-pressed', i === 0 ? 'true' : 'false');
+    b.addEventListener('click', () => {
+      state.idx = i;
+      sampleBox.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+      build(true);
+    });
+    sampleBox.appendChild(b);
+  });
+  function chipLabels() {
+    sampleBox.querySelectorAll('button').forEach((b) => {
+      const s = DATA.samples[+b.dataset.i];
+      b.innerHTML = `#${s.id} <span class="f1">F1 ${P(s).metrics.f1.toFixed(2)}</span>`;
+    });
+  }
+  chipLabels();
+  const predBox = $('preds');
+  if (MODES.length < 2) predBox.hidden = true;
+  MODES.forEach((md) => {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.id = 'pred-' + md; b.textContent = MODE_LABEL[md] || md;
+    b.setAttribute('aria-pressed', md === state.pred ? 'true' : 'false');
+    b.addEventListener('click', () => {
+      state.pred = md;
+      predBox.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+      chipLabels(); build(false);
+    });
+    predBox.appendChild(b);
+  });
+  function setMode(m) {
+    state.mode = m;
+    $('mode-graph').setAttribute('aria-pressed', m === 'graph'); $('mode-voxel').setAttribute('aria-pressed', m === 'voxel');
+    build(false);
+  }
+  $('mode-graph').addEventListener('click', () => setMode('graph'));
+  $('mode-voxel').addEventListener('click', () => setMode('voxel'));
+  $('tile').addEventListener('change', (e) => { state.tile = e.target.checked; build(true); });
+  $('box').addEventListener('change', (e) => { state.box = e.target.checked; build(false); });
+  $('spin').addEventListener('change', (e) => { state.spin = e.target.checked; if (state.spin) loop(); });
+  $('reset').addEventListener('click', () => { resetCamera(DATA.samples[state.idx]); renderAll(); });
+
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function loop() {
+    if (!state.spin) return;
+    controls[0].autoRotate = true; controls[0].autoRotateSpeed = reduce ? 0.6 : 1.6;
+    controls[0].update();
+    requestAnimationFrame(loop);
+  }
+
+  // theme changes -> recolor
+  const rebuild = () => build(false);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rebuild);
+  new MutationObserver(rebuild).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  new ResizeObserver(resize).observe(document.querySelector('.views'));
+
+  resize();
+  build(true);
+})();
+</script>

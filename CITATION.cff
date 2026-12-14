@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite it as below. The paper reference will be added after publication."
+title: "PCLA-VGAE: property-conditioned graph generation with periodic decoding and finite-element selection for lattice metamaterials"
+type: software
+authors:
+  - family-names: Wilsen
+    given-names: Willy
+    orcid: "https://orcid.org/0009-0000-4368-1932"
+    affiliation: "Universitas Indonesia"
+license: MIT
+version: "1.0.0"
