@@ -229,7 +229,8 @@ experiments/
 
 ## Data and trained models
 
-Checkpoints, predictions and result files of the paper: Zenodo, DOI to be added on acceptance.
+- Code release v1.0.0: [10.5281/zenodo.25181228](https://doi.org/10.5281/zenodo.25181228)
+- Checkpoints, predictions and result files (the `experiments/` folder): [10.5281/zenodo.25181339](https://doi.org/10.5281/zenodo.25181339)
 
 ## Citation
 
